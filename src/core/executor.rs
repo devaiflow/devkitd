@@ -42,10 +42,17 @@ impl ExecutionResult {
         }
     }
 
-    pub fn timed_out() -> Self {
+    /// What the script printed before it was killed is kept: it is the only
+    /// clue to why it hung.
+    pub fn timed_out(stdout: String, stderr: String) -> Self {
+        let mut message = "execution timed out".to_string();
+        if !stderr.is_empty() {
+            message.push('\n');
+            message.push_str(&stderr);
+        }
         ExecutionResult {
-            stdout: String::new(),
-            stderr: "execution timed out".to_string(),
+            stdout,
+            stderr: message,
             exit_code: -2,
         }
     }
@@ -65,7 +72,11 @@ impl ExecutionResult {
 #[derive(Debug)]
 pub enum ExecOutcome {
     Completed(ExecutionResult),
-    TimedOut,
+    /// The script was killed at its deadline; carries what it had printed.
+    TimedOut {
+        stdout: String,
+        stderr: String,
+    },
     Cancelled,
 }
 
@@ -149,6 +160,10 @@ impl Executor {
 
         let mut cmd = Command::new(&script_path);
         cmd.args(args);
+        // A script never has a terminal to ask: it runs unattended. Without
+        // this it inherits devkitd's own stdin, and a prompt would wait there
+        // (invisibly, stdout is piped) until the timeout killed it.
+        cmd.stdin(std::process::Stdio::null());
         cmd.stdout(std::process::Stdio::piped());
         cmd.stderr(std::process::Stdio::piped());
         #[cfg(unix)]
@@ -192,15 +207,25 @@ impl Executor {
             }
             _ = tokio::time::sleep(effective_timeout) => {
                 tracing::error!(script = %script_path.display(), "Script timed out");
-                if let Some(pgid) = pgid {
-                    kill_and_drain(pgid, fut.as_mut(), self.kill_grace).await;
+                let output = match pgid {
+                    Some(pgid) => kill_and_drain(pgid, fut.as_mut(), self.kill_grace).await,
+                    None => None,
+                };
+                ExecOutcome::TimedOut {
+                    stdout: output
+                        .as_ref()
+                        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                        .unwrap_or_default(),
+                    stderr: output
+                        .as_ref()
+                        .map(|o| String::from_utf8_lossy(&o.stderr).to_string())
+                        .unwrap_or_default(),
                 }
-                ExecOutcome::TimedOut
             }
             _ = ct.cancelled() => {
                 tracing::info!(script = %script_path.display(), "Execution cancelled");
                 if let Some(pgid) = pgid {
-                    kill_and_drain(pgid, fut.as_mut(), self.kill_grace).await;
+                    let _ = kill_and_drain(pgid, fut.as_mut(), self.kill_grace).await;
                 }
                 ExecOutcome::Cancelled
             }
@@ -212,20 +237,24 @@ impl Executor {
 /// draining stdout/stderr via `fut`, so a handler that flushes final output
 /// on SIGTERM is captured). If it hasn't exited by then, SIGKILL and wait
 /// for the actual exit so no process is left orphaned.
-async fn kill_and_drain<F>(pgid: i32, mut fut: Pin<&mut F>, grace: Duration)
+async fn kill_and_drain<F>(
+    pgid: i32,
+    mut fut: Pin<&mut F>,
+    grace: Duration,
+) -> Option<std::process::Output>
 where
     F: Future<Output = std::io::Result<std::process::Output>>,
 {
     let _ = killpg(Pid::from_raw(pgid), Signal::SIGTERM);
 
     tokio::select! {
-        _ = &mut fut => return,
+        res = &mut fut => return res.ok(),
         _ = tokio::time::sleep(grace) => {
             let _ = killpg(Pid::from_raw(pgid), Signal::SIGKILL);
         }
     }
 
-    let _ = fut.await;
+    fut.await.ok()
 }
 
 #[cfg(test)]
@@ -290,6 +319,65 @@ mod tests {
         }
     }
 
+    /// A script that tries to read from the terminal gets end-of-file at once
+    /// instead of waiting on devkitd's own stdin.
+    #[tokio::test]
+    async fn script_reading_stdin_gets_eof_instead_of_waiting() {
+        let _guard = process_test_lock().lock().await;
+        let dir = std::env::temp_dir().join(format!("devkitd-test-stdin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_script(
+            &dir,
+            "ask.sh",
+            "#!/bin/sh\nif read -r answer; then echo got:$answer; else echo no-input; fi\n",
+        );
+
+        let executor = Executor::new(&test_config(5), &dir);
+        let started = std::time::Instant::now();
+        let outcome = executor
+            .execute("ask.sh", &[], None, CancellationToken::new())
+            .await;
+
+        match outcome {
+            ExecOutcome::Completed(r) => {
+                assert_eq!(r.exit_code, 0);
+                assert_eq!(r.stdout.trim(), "no-input");
+            }
+            other => panic!("expected Completed, got {other:?}"),
+        }
+        assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    /// What a script printed before the deadline killed it is still reported.
+    #[tokio::test]
+    async fn timed_out_script_keeps_what_it_printed() {
+        let _guard = process_test_lock().lock().await;
+        let dir = std::env::temp_dir().join(format!("devkitd-test-partial-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_script(
+            &dir,
+            "chatty.sh",
+            "#!/bin/sh\necho step-one\necho oops >&2\nexec sleep 30\n",
+        );
+
+        let executor = Executor::new(&test_config(1), &dir);
+        let outcome = executor
+            .execute("chatty.sh", &[], None, CancellationToken::new())
+            .await;
+
+        match outcome {
+            ExecOutcome::TimedOut { stdout, stderr } => {
+                assert_eq!(stdout.trim(), "step-one");
+                assert_eq!(stderr.trim(), "oops");
+                let result = ExecutionResult::timed_out(stdout, stderr);
+                assert_eq!(result.exit_code, -2);
+                assert!(result.stderr.starts_with("execution timed out"));
+                assert!(result.stderr.contains("oops"));
+            }
+            other => panic!("expected TimedOut, got {other:?}"),
+        }
+    }
+
     /// A script that spawns a child sleeping far past the timeout. If group
     /// kill worked, the child dies too — verified by the child failing to
     /// write its "done" marker file after the parent is killed.
@@ -315,7 +403,7 @@ mod tests {
             .execute("spawn-child.sh", &[], None, CancellationToken::new())
             .await;
 
-        assert!(matches!(outcome, ExecOutcome::TimedOut));
+        assert!(matches!(outcome, ExecOutcome::TimedOut { .. }));
 
         // Give the (now-dead) group a moment past when the child *would*
         // have written the marker if it had survived the kill.

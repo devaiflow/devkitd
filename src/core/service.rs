@@ -103,7 +103,9 @@ impl CommandService {
 
             let state = match outcome {
                 ExecOutcome::Completed(result) => JobState::Done(result),
-                ExecOutcome::TimedOut => JobState::Done(ExecutionResult::timed_out()),
+                ExecOutcome::TimedOut { stdout, stderr } => {
+                    JobState::Done(ExecutionResult::timed_out(stdout, stderr))
+                }
                 ExecOutcome::Cancelled => JobState::Cancelled,
             };
             jobs.set_state(job_id, state).await;
