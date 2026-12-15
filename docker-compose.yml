@@ -1,0 +1,41 @@
+# devkitd with the example plugins: a mock agent and echo tools, so flows can be
+# tried with no model and no side effects. Your own scripts are not here (see
+# examples/README.md). Pick how to reach it with COMPOSE_FILE (.env.traefik.example).
+#
+# No Docker socket and no host paths are mounted: the container can only do what
+# the example scripts do. Nothing here publishes a port: another container
+# reaches it as http://devkitd:9000/mcp, after deps-link attaches it to the
+# consumer's deps network (the service name is the alias consumers use).
+services:
+  devkitd:
+    build:
+      context: .
+      target: runtime
+    init: true
+    environment:
+      DEVKITD_MCP_TOKEN: "${DEVKITD_MCP_TOKEN:?set DEVKITD_MCP_TOKEN in .env}"
+      DEVKITD_AGENT: "${DEVKITD_AGENT:-mock}"
+      DEVKITD_ALLOWED_HOSTS: "${DEVKITD_ALLOWED_HOSTS:-}"
+      MOCK_AGENT_RESPONSE: "${MOCK_AGENT_RESPONSE:-ok}"
+      MOCK_AGENT_FAIL: "${MOCK_AGENT_FAIL:-}"
+      MOCK_AGENT_DELAY: "${MOCK_AGENT_DELAY:-0}"
+      STUB_FAIL: "${STUB_FAIL:-}"
+      STUB_DELAY: "${STUB_DELAY:-0}"
+      AGENT_FREE_CLI: "${AGENT_FREE_CLI:-opencode}"
+      AGENT_FREE_MODEL: "${AGENT_FREE_MODEL:-}"
+      RUST_LOG: "${RUST_LOG:-info}"
+    volumes:
+      # Scripts are read at every call: edit them without a rebuild. The plugin
+      # JSONs are read at start.
+      - ./examples:/app/examples:ro
+      - data:/data
+    healthcheck:
+      # devkitd has no health route and every route wants the token: a TCP connect.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  data:

@@ -1,0 +1,67 @@
+{
+  "name": "agent-run",
+  "executable": "agent-run-free.sh",
+  "description": "A real coding agent (opencode or pi, AGENT_FREE_CLI) on a free model (AGENT_FREE_MODEL), running inside the devkitd container. The flow cli/model are ignored. Same output contract as the real agent-run: the response, then the run directory as the last stdout line; exits non-zero when the run failed.",
+  "args_mapping": {
+    "cli": {
+      "flag": "--cli",
+      "required": false
+    },
+    "input": {
+      "flag": "--input",
+      "required": false
+    },
+    "step": {
+      "flag": "--step",
+      "required": false
+    },
+    "attempt": {
+      "flag": "--attempt",
+      "required": false
+    },
+    "flow_run": {
+      "flag": "--flow-run",
+      "required": false
+    },
+    "session": {
+      "flag": "--session",
+      "required": false
+    },
+    "session_id": {
+      "flag": "--session-id",
+      "required": false
+    },
+    "model": {
+      "flag": "--model",
+      "required": false
+    },
+    "timeout": {
+      "flag": "--timeout",
+      "required": false
+    },
+    "mode": {
+      "flag": "--mode",
+      "required": false
+    },
+    "role": {
+      "flag": "--role",
+      "required": false
+    },
+    "project": {
+      "flag": "--project",
+      "required": false
+    },
+    "feature": {
+      "flag": "--feature",
+      "required": false
+    },
+    "group": {
+      "flag": "--group",
+      "required": false
+    },
+    "adhoc": {
+      "flag": "--adhoc",
+      "required": false
+    }
+  }
+}

@@ -1,0 +1,8 @@
+target
+.git
+plugins
+scripts
+devkitd
+*.md
+!examples/README.md
+.env
