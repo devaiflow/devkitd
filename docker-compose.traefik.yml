@@ -1,0 +1,25 @@
+# docker-compose.traefik.yml
+# Routes devkitd's MCP endpoint by hostname through a Traefik that is already
+# running and owns ${TRAEFIK_NETWORK}. Optional in practice (other containers
+# reach it through the deps network), but create-feature.sh requires the file.
+# Labels stay in LIST form so ${COMPOSE_PROJECT_NAME} is interpolated: see
+# platform/docker-compose.traefik.yml.
+services:
+  devkitd:
+    networks:
+      - default
+      - traefik
+    environment:
+      # The Host header Traefik forwards must be an allowed host.
+      DEVKITD_ALLOWED_HOSTS: "${APP_HOST}"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-app.rule=Host(`${APP_HOST}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-app.entrypoints=${TRAEFIK_ENTRYPOINT:-web}"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME}-app.loadbalancer.server.port=9000"
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

@@ -1,0 +1,67 @@
+{
+  "name": "agent-run",
+  "executable": "agent-run-mock.sh",
+  "description": "MOCK agent, no model: answers MOCK_AGENT_RESPONSE (default ok), or fails when MOCK_AGENT_FAIL says so (1/all, or a comma list of step ids). Same output contract as the real agent-run: the response, then the run directory as the last stdout line. Every argument is accepted; only input, step and attempt are used.",
+  "args_mapping": {
+    "cli": {
+      "flag": "--cli",
+      "required": false
+    },
+    "input": {
+      "flag": "--input",
+      "required": false
+    },
+    "step": {
+      "flag": "--step",
+      "required": false
+    },
+    "attempt": {
+      "flag": "--attempt",
+      "required": false
+    },
+    "flow_run": {
+      "flag": "--flow-run",
+      "required": false
+    },
+    "session": {
+      "flag": "--session",
+      "required": false
+    },
+    "session_id": {
+      "flag": "--session-id",
+      "required": false
+    },
+    "model": {
+      "flag": "--model",
+      "required": false
+    },
+    "timeout": {
+      "flag": "--timeout",
+      "required": false
+    },
+    "mode": {
+      "flag": "--mode",
+      "required": false
+    },
+    "role": {
+      "flag": "--role",
+      "required": false
+    },
+    "project": {
+      "flag": "--project",
+      "required": false
+    },
+    "feature": {
+      "flag": "--feature",
+      "required": false
+    },
+    "group": {
+      "flag": "--group",
+      "required": false
+    },
+    "adhoc": {
+      "flag": "--adhoc",
+      "required": false
+    }
+  }
+}

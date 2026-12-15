@@ -1,0 +1,20 @@
+# Adds a real agent on a free model (opencode or pi) inside the devkitd
+# container. Put it before the access overlay:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.free.yml:docker-compose.traefik.yml
+# and set AGENT_FREE_CLI / AGENT_FREE_MODEL in .env.
+#
+# Credentials are optional (a free model may need none). If it does, put a copy
+# in ${AGENT_SEED_DIR} (default ~/.config/devkitd/agent-seed; create it first, or
+# Docker creates it as root):
+#   opencode/config   -> ~/.config/opencode      opencode/data -> ~/.local/share/opencode
+#   pi                -> ~/.pi
+# It is mounted read-only and copied in at start: the agent's writes stay in the
+# container.
+services:
+  devkitd:
+    build:
+      target: free
+    environment:
+      DEVKITD_AGENT: free
+    volumes:
+      - ${AGENT_SEED_DIR:-${HOME}/.config/devkitd/agent-seed}:/seed:ro

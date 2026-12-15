@@ -1,0 +1,39 @@
+{
+  "name": "clean-feature",
+  "executable": "clean-feature.sh",
+  "description": "Example tool (no side effects): prints the arguments it was called with and ends. STUB_FAIL makes it fail, STUB_DELAY makes it wait. A stand-in for the real clean-feature so flows, hooks and actions can be tried without touching anything.",
+  "args_mapping": {
+    "group": {
+      "flag": "--group",
+      "required": false
+    },
+    "project": {
+      "flag": "--project",
+      "required": false
+    },
+    "feature": {
+      "flag": "--feature",
+      "required": false
+    },
+    "dep": {
+      "flag": "--dep",
+      "required": false
+    },
+    "build": {
+      "flag": "--build",
+      "required": false
+    },
+    "env": {
+      "flag": "--env",
+      "required": false
+    },
+    "branch": {
+      "flag": "--branch",
+      "required": false
+    },
+    "dry_run": {
+      "flag": "--dry-run",
+      "required": false
+    }
+  }
+}
